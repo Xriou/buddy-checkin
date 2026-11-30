@@ -46,5 +46,17 @@ jobs:
             echo "缓存未命中，使用 Secret 种子"
           fi
 
+      - name: Verify state fingerprint
+        run: |
+          wc -c state.json
+          md5sum state.json
+          python - <<'PY'
+          import json
+          d = json.load(open('state.json'))
+          print('cookies:', len(d['cookies']), 'origins:', len(d['origins']))
+          for c in d['cookies']:
+              print(c['name'], c['domain'], c.get('expires'))
+          PY
+
       - name: Run daily checkin
         run: python checkin.py
