@@ -12,6 +12,9 @@ import sys
 from playwright.sync_api import sync_playwright
 
 BASE = "https://www.workbuddy.cn"
+# 与签发登录态的本机身份保持一致：服务端会按浏览器身份判定会话，换平台即 401
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36")
 HERE = pathlib.Path(__file__).parent
 STATE = HERE / "state.json"
 STATUS_URL = "/billing/meter/checkin-status"
@@ -49,7 +52,10 @@ def main():
             ctx = browser.new_context(no_viewport=True)
         else:
             browser = p.chromium.launch(headless=True)
-            ctx = browser.new_context(storage_state=str(STATE) if STATE.exists() else None)
+            ctx = browser.new_context(
+                storage_state=str(STATE) if STATE.exists() else None,
+                user_agent=UA,
+            )
         page = ctx.new_page()
         try:
             if login_mode:
