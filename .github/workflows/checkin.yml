@@ -25,10 +25,26 @@ jobs:
           pip install "playwright==1.58.0"
           playwright install --with-deps chromium
 
-      - name: Restore login state
+      # 登录态自保鲜：优先恢复上次运行轮换后的 state.json；
+      # Secret 只在缓存未命中（首次/超 7 天未跑被清）时作为种子。
+      - name: Restore login state from cache
+        uses: actions/cache@v4
+        with:
+          path: state.json
+          key: wb-state-${{ github.run_id }}
+          restore-keys: |
+            wb-state-
+
+      - name: Seed state from secret if cache miss
         env:
           WB_STATE_JSON: ${{ secrets.WB_STATE_JSON }}
-        run: printf '%s' "$WB_STATE_JSON" > state.json
+        run: |
+          if [ -s state.json ]; then
+            echo "使用缓存中的登录态"
+          else
+            printf '%s' "$WB_STATE_JSON" > state.json
+            echo "缓存未命中，使用 Secret 种子"
+          fi
 
       - name: Run daily checkin
         run: python checkin.py
