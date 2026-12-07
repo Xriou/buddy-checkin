@@ -29,7 +29,7 @@ jobs:
           playwright install --with-deps chromium
 
       # 登录态自保鲜：优先恢复上次运行轮换后的 state.json；
-      # Secret 只在缓存未命中（首次/超 7 天未跑被清）时作为种子。
+      # 缓存缺失或已过期时才用 Secret 播种，避免旧缓存把云端卡在 401 死循环。
       - name: Restore login state from cache
         uses: actions/cache@v4
         with:
@@ -38,16 +38,34 @@ jobs:
           restore-keys: |
             wb-state-
 
-      - name: Seed state from secret if cache miss
+      - name: Seed state from secret when cache missing or expired
         env:
           WB_STATE_JSON: ${{ secrets.WB_STATE_JSON }}
         run: |
-          if [ -s state.json ]; then
-            echo "使用缓存中的登录态"
-          else
-            printf '%s' "$WB_STATE_JSON" > state.json
-            echo "缓存未命中，使用 Secret 种子"
-          fi
+          python - <<'PY'
+          import json, os, time
+
+          exps = []
+          if os.path.exists('state.json'):
+              try:
+                  d = json.load(open('state.json'))
+                  exps = [c['expires'] for c in d['cookies']
+                          if c['name'] in ('session', 'session_2') and c.get('expires', -1) > 0]
+              except Exception as e:
+                  print('缓存解析失败:', e)
+
+          left = (min(exps) - time.time()) if exps else -1
+          print(f'缓存登录态剩余 {left / 86400:.1f} 天')
+
+          if left < 3600:
+              seed = os.environ.get('WB_STATE_JSON', '').strip()
+              if not seed:
+                  raise SystemExit('Secret WB_STATE_JSON 为空，无法播种')
+              open('state.json', 'w', encoding='utf-8').write(seed)
+              print('缓存缺失/已过期 → 已用 Secret 覆盖')
+          else:
+              print('缓存登录态有效，继续使用')
+          PY
 
       - name: Verify state fingerprint
         run: |
